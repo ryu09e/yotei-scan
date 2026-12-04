@@ -1,0 +1,19 @@
+# Render 用 Blueprint（Altare が使えない場合の予備ルート）
+# 使い方: このフォルダを GitHub リポジトリに push し、Render ダッシュボードで
+# そのリポジトリを選んで Blueprint デプロイする。GEMINI_API_KEY は
+# Render 側の Environment Variables で設定する（ここには書かない）。
+# 無料枠: 512MB / 15分無通信でスリープし、次回アクセス時に約30〜60秒の
+# 起動待ちが発生する。750 free instance hours / 月。
+services:
+  - type: web
+    name: yotei-scan
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: NODE_VERSION
+        value: "20"

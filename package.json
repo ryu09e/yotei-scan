@@ -1,0 +1,1 @@
+{"description":"予定スキャン — 画像やテキストから予定を読み取り、カレンダー用 .ics を作る単体版Webアプリ","engines":{"node":">=20"},"main":"server.js","name":"yotei-scan","private":true,"scripts":{"start":"node server.js"},"type":"commonjs","version":"1.0.0"}
