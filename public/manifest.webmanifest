@@ -1,0 +1,1 @@
+{"background_color":"#ffffff","description":"画像や貼り付けた文章から予定を読み取って、カレンダーに登録できる .ics を作ります。","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"/icon-192.png","type":"image/png"}],"name":"予定スキャン","scope":"/","short_name":"予定スキャン","start_url":"/","theme_color":"#2563eb"}

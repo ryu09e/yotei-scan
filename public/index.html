@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>予定スキャン</title>
+<meta name="description" content="画像や貼り付けた文章から予定を読み取り、カレンダーに登録できる .ics を作るアプリです。">
+<meta name="theme-color" content="#2563eb">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="予定スキャン">
+<style>
+  :root{
+    --accent:#2563eb; --accent-dark:#1d4ed8; --danger:#dc2626;
+    --ok:#15803d; --ok-bg:#dcfce7;
+    --border:#d7dce3; --bg:#f4f6f8; --card:#ffffff;
+    --text:#1f2937; --muted:#6b7280;
+  }
+  *{box-sizing:border-box;}
+  html{-webkit-text-size-adjust:100%;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+    font-size:16px; line-height:1.5;
+  }
+  .wrap{max-width:480px; margin:0 auto; padding:12px 12px 120px;}
+  header.app-header{padding:8px 2px 4px;}
+  header.app-header h1{font-size:22px; margin:0 0 2px;}
+  header.app-header p{margin:0; color:var(--muted); font-size:13px;}
+  #counts{font-size:14px; color:var(--text); margin-top:6px;}
+  #counts strong{color:var(--accent-dark);}
+
+  .panel,.card{
+    background:var(--card); border:1px solid var(--border); border-radius:14px;
+    padding:12px; margin-bottom:12px;
+    box-shadow:0 1px 2px rgba(0,0,0,.04);
+  }
+  .panel h2{font-size:16px; margin:0 0 10px;}
+
+  button{
+    font:inherit; cursor:pointer; border-radius:12px; min-height:44px;
+    padding:10px 14px; border:1px solid var(--border); background:#fff; color:var(--text);
+  }
+  button:disabled{opacity:.45; cursor:not-allowed;}
+  .btn-primary{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; width:100%; min-height:52px; font-size:17px;}
+  .btn-primary:active{background:var(--accent-dark);}
+  .btn-block{width:100%;}
+  .btn-danger{color:var(--danger); border-color:#f3c2c2;}
+  .btn-small{min-height:44px; padding:8px 10px; font-size:14px;}
+
+  input[type="text"],input[type="date"],input[type="time"],textarea{
+    width:100%; min-height:44px; font-size:16px; color:var(--text);
+    border:1px solid var(--border); border-radius:10px; padding:10px;
+    background:#fff; font-family:inherit;
+  }
+  textarea{min-height:84px; resize:vertical;}
+  label.fld{display:block; margin-bottom:10px;}
+  label.fld > span{display:block; font-size:13px; color:var(--muted); margin-bottom:4px;}
+  .row{display:flex; gap:10px; align-items:flex-end;}
+  .row .grow{flex:1;}
+  .allday{
+    display:flex; align-items:center; gap:8px; min-height:44px;
+    padding:0 6px 10px; white-space:nowrap; font-size:15px;
+  }
+  .allday input{width:22px; height:22px;}
+
+  .textarea-wrap{position:relative;}
+  #clearTextBtn{
+    position:absolute; top:6px; right:6px; min-height:44px;
+    font-size:13px; padding:6px 10px; background:rgba(255,255,255,.92);
+  }
+  #textInput{padding-right:110px;}
+
+  .img-chip{
+    display:flex; align-items:center; gap:10px; border:1px solid var(--border);
+    border-radius:10px; padding:8px; margin:10px 0;
+  }
+  .img-chip img{width:52px; height:52px; object-fit:cover; border-radius:8px;}
+  .img-chip .name{flex:1; font-size:13px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .msg{font-size:14px; margin:10px 0 0; min-height:1.2em;}
+  .msg.error{color:var(--danger);}
+  .msg.ok{color:var(--ok);}
+
+  .view-toggle{display:flex; background:#e8ecf1; border-radius:12px; padding:4px; margin-bottom:12px;}
+  .view-toggle button{
+    flex:1; border:none; background:transparent; min-height:44px; font-weight:600; color:var(--muted);
+  }
+  .view-toggle button.active{background:#fff; color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.15);}
+
+  .card-head{display:flex; align-items:center; gap:10px; margin-bottom:10px;}
+  .check-wrap{display:flex; align-items:center; gap:8px; min-height:44px; font-size:15px; flex:1;}
+  .check-wrap input{width:24px; height:24px;}
+  .badge-registered{
+    background:var(--ok-bg); color:var(--ok); font-size:12px; font-weight:700;
+    border-radius:999px; padding:4px 10px; white-space:nowrap;
+  }
+  .badge-deadline{
+    background:#fee2e2; color:var(--danger); font-size:12px; font-weight:700;
+    border-radius:999px; padding:4px 10px; white-space:nowrap;
+  }
+  .del-btn{color:var(--danger); border-color:#f3c2c2; min-height:44px; font-size:14px; padding:8px 12px;}
+  .card.is-registered{background:#f7faf7;}
+  .empty{color:var(--muted); text-align:center; padding:22px 0; font-size:14px;}
+
+  .actions-row{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;}
+  .actions-row button{flex:1; min-width:100px;}
+
+  .cal-head{display:flex; align-items:center; gap:8px; margin-bottom:8px;}
+  .cal-head .cal-title{flex:1; text-align:center; font-weight:700; font-size:17px;}
+  .cal-head button{min-width:52px;}
+  .cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:2px;}
+  .cal-dow{text-align:center; font-size:12px; color:var(--muted); padding:4px 0;}
+  .cal-dow.sun{color:var(--danger);} .cal-dow.sat{color:var(--accent);}
+  .cal-cell{
+    min-height:56px; border:1px solid transparent; border-radius:10px;
+    padding:3px 2px; text-align:center; cursor:pointer; background:transparent;
+    display:flex; flex-direction:column; align-items:center; gap:1px;
+  }
+  .cal-cell .dnum{font-size:14px; line-height:1.2;}
+  .cal-cell.dim{color:#b6bdc7;}
+  .cal-cell.today .dnum{
+    background:var(--accent); color:#fff; border-radius:999px;
+    width:24px; height:24px; line-height:24px; display:inline-block;
+  }
+  .cal-cell.selected{border-color:var(--accent); background:#eff6ff;}
+  .cal-cell .dots{display:flex; gap:3px; height:8px; align-items:center;}
+  .cal-cell .dot{width:7px; height:7px; border-radius:999px; background:var(--accent);}
+  .cal-cell .dot.deadline{background:var(--danger);}
+  .cal-cell .ev-name{
+    font-size:9px; color:var(--muted); max-width:100%;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.2;
+  }
+  #daySection h3{font-size:15px; margin:14px 0 8px;}
+
+  details.help{background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px; margin-bottom:12px;}
+  details.help summary{font-weight:700; min-height:44px; display:flex; align-items:center; cursor:pointer;}
+  details.help h4{margin:14px 0 6px; font-size:15px;}
+  details.help ol,details.help ul{margin:6px 0; padding-left:20px; font-size:14px;}
+  details.help code{
+    display:block; background:#f1f5f9; border-radius:8px; padding:10px;
+    font-size:13px; word-break:break-all; margin:6px 0; user-select:all;
+  }
+
+  .bottom-bar{
+    position:fixed; left:0; right:0; bottom:0; z-index:30;
+    background:rgba(255,255,255,.96); border-top:1px solid var(--border);
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+  .bottom-bar .inner{max-width:480px; margin:0 auto;}
+
+  .modal-overlay{
+    position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.45);
+    display:flex; align-items:flex-end; justify-content:center;
+  }
+  .modal-panel{
+    background:#fff; width:100%; max-width:480px; max-height:82vh; overflow-y:auto;
+    border-radius:18px 18px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  .modal-panel h2{font-size:17px; margin:0 0 4px;}
+  .modal-panel .sub{color:var(--muted); font-size:13px; margin:0 0 12px;}
+  .modal-item{border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:8px;}
+  .modal-item .mi-title{font-weight:700;}
+  .modal-item .mi-meta{font-size:13px; color:var(--muted);}
+  .reminder-chip{
+    display:inline-block; background:#eef2ff; color:#3730a3; font-size:12px;
+    border-radius:999px; padding:2px 8px; margin-left:6px; white-space:nowrap;
+  }
+  .modal-btns{display:flex; gap:10px; margin-top:12px;}
+  .modal-btns button{flex:1; min-height:52px;}
+  .modal-btns .confirm{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700;}
+
+  .snackbar{
+    position:fixed; left:50%; transform:translateX(-50%);
+    bottom:calc(96px + env(safe-area-inset-bottom)); z-index:60;
+    background:#111827; color:#fff; border-radius:12px;
+    padding:10px 14px; display:flex; align-items:center; gap:14px;
+    font-size:14px; box-shadow:0 4px 14px rgba(0,0,0,.3); max-width:92vw;
+  }
+  .snackbar button{
+    background:transparent; border:none; color:#93c5fd; font-weight:700;
+    min-height:44px; padding:6px 8px;
+  }
+  #toast{
+    position:fixed; left:50%; transform:translateX(-50%);
+    top:calc(12px + env(safe-area-inset-top)); z-index:70;
+    background:#111827; color:#fff; border-radius:999px;
+    padding:12px 18px; font-size:14px; box-shadow:0 4px 14px rgba(0,0,0,.3);
+    max-width:92vw; text-align:center;
+  }
+  [hidden]{display:none !important;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app-header">
+    <h1>予定スキャン</h1>
+    <p>チラシの写真や貼り付けた文章から予定を読み取り、カレンダーへ登録できます。</p>
+    <p id="counts">未登録 <strong>0</strong>件 ／ 選択中 <strong>0</strong>件</p>
+  </header>
+
+  <section class="panel" id="inputPanel">
+    <h2>読み取る</h2>
+    <button type="button" id="imageBtn" class="btn-block">📷 画像から読み取る（カメラ／写真）</button>
+    <input type="file" id="fileInput" accept="image/*" hidden>
+    <div class="img-chip" id="imageChip" hidden>
+      <img id="imageThumb" alt="選択した画像">
+      <span class="name" id="imageName"></span>
+      <button type="button" id="imageRemoveBtn" class="btn-small">外す</button>
+    </div>
+
+    <div style="height:12px"></div>
+    <div class="textarea-wrap">
+      <textarea id="textInput" placeholder="メールやLINEの案内文などをここに貼り付け"></textarea>
+      <button type="button" id="clearTextBtn" hidden>文章を消す</button>
+    </div>
+
+    <div style="height:12px"></div>
+    <button type="button" id="extractBtn" class="btn-primary">読み取る</button>
+    <p class="msg" id="extractMsg"></p>
+  </section>
+
+  <div class="view-toggle" role="tablist">
+    <button type="button" id="viewListBtn" class="active">リスト</button>
+    <button type="button" id="viewCalBtn">カレンダー</button>
+  </div>
+
+  <section id="listView">
+    <div id="listCards"></div>
+    <p class="empty" id="listEmpty">まだ予定がありません。上の「読み取る」から追加してください。</p>
+  </section>
+
+  <section id="calendarView" hidden>
+    <div class="panel">
+      <div class="cal-head">
+        <button type="button" id="calPrevBtn" aria-label="前の月">‹</button>
+        <span class="cal-title" id="calTitle"></span>
+        <button type="button" id="calTodayBtn" class="btn-small">今日</button>
+        <button type="button" id="calNextBtn" aria-label="次の月">›</button>
+      </div>
+      <div class="cal-grid" id="calDow"></div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div id="daySection">
+        <h3 id="dayTitle"></h3>
+        <div id="dayCards"></div>
+        <p class="empty" id="dayEmpty">この日の予定はありません。</p>
+        <button type="button" id="addDayBtn" class="btn-block">＋ この日に予定を追加</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="actions-row">
+    <button type="button" id="addEventBtn">＋ 予定を追加</button>
+    <button type="button" id="selectUnregBtn">未登録だけ選ぶ</button>
+    <button type="button" id="clearAllBtn" class="btn-danger">クリア</button>
+  </div>
+
+  <div class="actions-row">
+    <button type="button" id="exportDataBtn">データを書き出す</button>
+    <button type="button" id="importDataBtn">データを読み込む</button>
+    <input type="file" id="importFileInput" accept=".json,application/json" hidden>
+  </div>
+
+  <details class="help">
+    <summary>使い方・ホーム画面への追加</summary>
+
+    <h4>基本の流れ</h4>
+    <ol>
+      <li>画像を選ぶか、文章を貼り付けて「読み取る」を押します。</li>
+      <li>読み取った予定は下にカードで追加されます。内容はその場で直せます。</li>
+      <li>登録したい予定にチェックを入れて、下の「カレンダーへ」ボタンから確認画面へ進みます。</li>
+      <li>「確認して登録する」を押すと .ics ファイルが共有／保存され、選んだ予定が「登録済み」になります。</li>
+    </ol>
+
+    <h4>ホーム画面に追加（iPhone）</h4>
+    <ol>
+      <li>このページを Safari で開きます。</li>
+      <li>共有ボタン（□に↑のマーク）を押します。</li>
+      <li>「ホーム画面に追加」を選ぶと、アプリのように開けるようになります。</li>
+    </ol>
+
+    <h4>ショートカット／ウィジェットから1タップで開く</h4>
+    <p style="font-size:14px;margin:6px 0;">URLの後ろに付け方を変えると、開いた瞬間に動作します。</p>
+    <ul>
+      <li>画像ピッカーをすぐ開く：<code class="launch-url" data-mode="image"></code></li>
+      <li>クリップボードの文章を自動で読み取る：<code class="launch-url" data-mode="clipboard"></code></li>
+    </ul>
+    <ol>
+      <li>「ショートカット」アプリを開き、右上の＋で新規作成します。</li>
+      <li>アクション「URLを開く」を追加し、上のURLのどちらかを貼ります。</li>
+      <li>ショートカットの名前を付けて保存します。</li>
+      <li>ホーム画面で何もない所を長押し → ＋ → 「ショートカット」ウィジェットを追加し、作ったショートカットを割り当てます。</li>
+    </ol>
+    <p style="font-size:13px;color:var(--muted);">※ クリップボード読み取りは、ブラウザの確認ダイアログが出る場合があります。その場合は許可してください。</p>
+
+    <h4>データのバックアップ・引っ越し</h4>
+    <p style="font-size:14px;margin:6px 0;">予定リストはこの端末の中にだけ保存されます。機種変更や別のブラウザへの引っ越しに備えて、「データを書き出す」でバックアップファイル（JSON）を保存しておけます。引っ越し先では「データを読み込む」からそのファイルを選んでください（読み込むと今のリストは置き換わります）。</p>
+  </details>
+</div>
+
+<div class="bottom-bar">
+  <div class="inner">
+    <button type="button" id="exportBtn" class="btn-primary" disabled>未登録の0件をカレンダーへ</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalOverlay" hidden>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle">この内容で登録しますか？</h2>
+    <p class="sub">選んだ予定を1つの .ics ファイルにまとめます。通知のタイミングも一緒に設定されます。</p>
+    <div id="modalList"></div>
+    <div class="modal-btns">
+      <button type="button" id="modalCancelBtn">戻る</button>
+      <button type="button" id="modalConfirmBtn" class="confirm">確認して登録する</button>
+    </div>
+  </div>
+</div>
+
+<div class="snackbar" id="undoSnackbar" hidden>
+  <span>予定を削除しました</span>
+  <button type="button" id="undoBtn">元に戻す</button>
+</div>
+
+<div id="toast" hidden></div>
+
+<script>
+'use strict';
+
+/* ---------- helpers ---------- */
+const $ = (id) => document.getElementById(id);
+const LS_EVENTS = 'yoteiScan.events.v1';
+const LS_DRAFT = 'yoteiScan.draft.v1';
+const LS_VIEW = 'yoteiScan.view.v1';
+
+function uid() {
+  return 'ev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+}
+function pad2(n) { return String(n).padStart(2, '0'); }
+function toDateStr(d) {
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+function localToday() { return toDateStr(new Date()); }
+function parseDateStr(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+function addDaysStr(dateStr, n) {
+  const d = parseDateStr(dateStr);
+  if (!d) return dateStr;
+  d.setDate(d.getDate() + n);
+  return toDateStr(d);
+}
+function escapeHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+const DOW_JA = ['日', '月', '火', '水', '木', '金', '土'];
+function dateLabel(dateStr) {
+  const d = parseDateStr(dateStr);
+  if (!d) return dateStr || '';
+  return (d.getMonth() + 1) + '/' + d.getDate() + '（' + DOW_JA[d.getDay()] + '）';
+}
+function isDeadline(ev) { return (ev.title || '').startsWith('**'); }
+function displayTitle(ev) { return (ev.title || '').replace(/^\*\*/, ''); }
+function timeLabel(ev) {
+  if (ev.allDay) return '終日';
+  if (ev.startTime && ev.endTime) return ev.startTime + '〜' + ev.endTime;
+  if (ev.startTime) return ev.startTime + '〜';
+  return '終日';
+}
+function reminderKind(ev) {
+  if (ev.allDay) return 'allday';
+  if (ev.location && ev.location.trim()) return 'place';
+  return 'online';
+}
+function reminderLabel(ev) {
+  const k = reminderKind(ev);
+  if (k === 'allday') return '前日 9:00に通知';
+  if (k === 'place') return '1時間前に通知';
+  return '15分前に通知';
+}
+
+let toastTimer = null;
+function showToast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+}
+
+/* ---------- state & persistence ---------- */
+let events = [];
+let view = 'list';
+let pendingImage = null; // {base64, mime, name, dataUrl}
+let calCursor = (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })();
+let selectedDate = localToday();
+let undoSlot = null; // {event, index}
+let undoTimer = null;
+let exportIds = [];
+
+function saveEvents() {
+  try { localStorage.setItem(LS_EVENTS, JSON.stringify(events)); } catch (e) { /* storage full etc. */ }
+}
+function loadEvents() {
+  try {
+    const raw = localStorage.getItem(LS_EVENTS);
+    if (!raw) return;
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return;
+    events = arr.filter((e) => e && typeof e === 'object').map((e) => ({
+      id: e.id || uid(),
+      title: String(e.title || ''),
+      date: e.date || localToday(),
+      startTime: e.startTime || null,
+      endTime: e.endTime || null,
+      allDay: Boolean(e.allDay),
+      location: String(e.location || ''),
+      memo: String(e.memo || ''),
+      selected: Boolean(e.selected),
+      registered: Boolean(e.registered),
+    }));
+    // Registered events are always restored unselected.
+    events.forEach((e) => { if (e.registered) e.selected = false; });
+  } catch (e) { events = []; }
+}
+function findEvent(id) { return events.find((e) => e.id === id) || null; }
+
+/* ---------- input area ---------- */
+const textInput = $('textInput');
+const clearTextBtn = $('clearTextBtn');
+const extractMsg = $('extractMsg');
+
+function updateClearTextBtn() { clearTextBtn.hidden = textInput.value.length === 0; }
+function saveDraft() {
+  try {
+    if (textInput.value) localStorage.setItem(LS_DRAFT, textInput.value);
+    else localStorage.removeItem(LS_DRAFT);
+  } catch (e) { /* ignore */ }
+}
+textInput.addEventListener('input', () => { saveDraft(); updateClearTextBtn(); });
+clearTextBtn.addEventListener('click', () => {
+  textInput.value = '';
+  saveDraft();
+  updateClearTextBtn();
+  textInput.focus();
+});
+
+const fileInput = $('fileInput');
+$('imageBtn').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  const f = fileInput.files && fileInput.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = String(reader.result || '');
+    pendingImage = {
+      base64: dataUrl.replace(/^data:[^;]+;base64,/, ''),
+      mime: f.type || 'image/jpeg',
+      name: f.name || '画像',
+      dataUrl,
+    };
+    $('imageThumb').src = dataUrl;
+    $('imageName').textContent = pendingImage.name;
+    $('imageChip').hidden = false;
+  };
+  reader.readAsDataURL(f);
+  fileInput.value = '';
+});
+function clearPendingImage() {
+  pendingImage = null;
+  $('imageChip').hidden = true;
+  $('imageThumb').src = '';
+  $('imageName').textContent = '';
+}
+$('imageRemoveBtn').addEventListener('click', clearPendingImage);
+
+function setExtractMsg(text, kind) {
+  extractMsg.textContent = text || '';
+  extractMsg.className = 'msg' + (kind ? ' ' + kind : '');
+}
+
+/* ---------- extraction ---------- */
+function normalizeIncoming(e) {
+  let startTime = e.startTime || null;
+  let endTime = e.endTime || null;
+  let allDay = Boolean(e.allDay);
+  if (!startTime && !endTime) allDay = true;
+  if (allDay) { startTime = startTime || null; endTime = endTime || null; }
+  return {
+    id: uid(),
+    title: String(e.title || '予定'),
+    date: parseDateStr(e.date) ? e.date : localToday(),
+    startTime, endTime, allDay,
+    location: String(e.location || ''),
+    memo: String(e.memo || ''),
+    selected: true,
+    registered: false,
+  };
+}
+
+let extracting = false;
+async function doExtract() {
+  if (extracting) return;
+  const text = textInput.value.trim();
+  if (!text && !pendingImage) {
+    setExtractMsg('文章を貼り付けるか、画像を選んでください。', 'error');
+    return;
+  }
+  extracting = true;
+  const btn = $('extractBtn');
+  btn.disabled = true;
+  btn.textContent = '読み取り中…';
+  setExtractMsg('');
+  try {
+    const payload = { today: localToday() };
+    if (text) payload.text = text;
+    if (pendingImage) {
+      payload.imageBase64 = pendingImage.base64;
+      payload.imageMime = pendingImage.mime;
+    }
+    const resp = await fetch('/api/extract', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || '読み取りに失敗しました。');
+    const incoming = (Array.isArray(data.events) ? data.events : []).map(normalizeIncoming);
+    if (incoming.length === 0) {
+      setExtractMsg('予定が見つかりませんでした。文章や画像を確認してください。', 'error');
+      return; // failure-like: keep the input text
+    }
+    events.push.apply(events, incoming);
+    saveEvents();
+    renderAll();
+    // Success: clear the textarea and its saved draft, and the picked image.
+    textInput.value = '';
+    saveDraft();
+    updateClearTextBtn();
+    clearPendingImage();
+    setExtractMsg(incoming.length + '件の予定を追加しました。', 'ok');
+    navigateCalendarTo(incoming[0].date);
+  } catch (err) {
+    // Failure: keep the text so the user can retry.
+    setExtractMsg((err && err.message) || '読み取りに失敗しました。', 'error');
+  } finally {
+    extracting = false;
+    btn.disabled = false;
+    btn.textContent = '読み取る';
+  }
+}
+$('extractBtn').addEventListener('click', doExtract);
+
+function navigateCalendarTo(dateStr) {
+  const d = parseDateStr(dateStr);
+  if (!d) return;
+  calCursor = { y: d.getFullYear(), m: d.getMonth() };
+  selectedDate = dateStr;
+  if (view === 'calendar') renderCalendar();
+}
+
+/* ---------- event cards ---------- */
+function cardHtml(ev) {
+  const deadline = isDeadline(ev);
+  return '' +
+  '<article class="card' + (ev.registered ? ' is-registered' : '') + '" data-id="' + ev.id + '">' +
+    '<div class="card-head">' +
+      '<label class="check-wrap">' +
+        '<input type="checkbox" data-action="select" ' + (ev.selected ? 'checked' : '') + (ev.registered ? ' disabled' : '') + '>' +
+        '<span>登録する</span>' +
+      '</label>' +
+      (deadline ? '<span class="badge-deadline">締切</span>' : '') +
+      (ev.registered ? '<span class="badge-registered">登録済み</span>' : '') +
+      '<button type="button" class="del-btn" data-action="delete">削除</button>' +
+    '</div>' +
+    '<label class="fld"><span>タイトル</span>' +
+      '<input type="text" data-field="title" value="' + escapeHtml(displayTitle(ev)) + '" data-deadline="' + (deadline ? '1' : '') + '">' +
+    '</label>' +
+    '<div class="row">' +
+      '<label class="fld grow"><span>日付</span>' +
+        '<input type="date" data-field="date" value="' + escapeHtml(ev.date) + '">' +
+      '</label>' +
+      '<label class="allday"><input type="checkbox" data-field="allDay" ' + (ev.allDay ? 'checked' : '') + '> 終日</label>' +
+    '</div>' +
+    '<div class="row times-row"' + (ev.allDay ? ' hidden' : '') + '>' +
+      '<label class="fld grow"><span>開始</span>' +
+        '<input type="time" data-field="startTime" value="' + escapeHtml(ev.startTime || '') + '">' +
+      '</label>' +
+      '<label class="fld grow"><span>終了</span>' +
+        '<input type="time" data-field="endTime" value="' + escapeHtml(ev.endTime || '') + '">' +
+      '</label>' +
+    '</div>' +
+    '<label class="fld"><span>場所</span>' +
+      '<input type="text" data-field="location" value="' + escapeHtml(ev.location) + '" placeholder="会場名・住所など">' +
+    '</label>' +
+    '<label class="fld"><span>メモ</span>' +
+      '<textarea data-field="memo" rows="3" placeholder="持ち物・参加費・URLなど">' + escapeHtml(ev.memo) + '</textarea>' +
+    '</label>' +
+  '</article>';
+}
+
+function sortedEvents() {
+  return events.slice().sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    const at = a.allDay ? '' : (a.startTime || '');
+    const bt = b.allDay ? '' : (b.startTime || '');
+    if (at !== bt) return at < bt ? -1 : 1;
+    return 0;
+  });
+}
+
+function renderList() {
+  const list = sortedEvents();
+  $('listCards').innerHTML = list.map(cardHtml).join('');
+  $('listEmpty').hidden = list.length > 0;
+}
+
+function renderCalendar() {
+  const y = calCursor.y, m = calCursor.m;
+  $('calTitle').textContent = y + '年' + (m + 1) + '月';
+  const dowNames = ['日', '月', '火', '水', '木', '金', '土'];
+  $('calDow').innerHTML = dowNames.map((d, i) =>
+    '<div class="cal-dow' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '">' + d + '</div>').join('');
+
+  const first = new Date(y, m, 1);
+  const startDay = new Date(y, m, 1 - first.getDay());
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const totalCells = Math.ceil((first.getDay() + daysInMonth) / 7) * 7;
+  const todayStr = localToday();
+  const byDate = {};
+  events.forEach((ev) => { (byDate[ev.date] = byDate[ev.date] || []).push(ev); });
+
+  let html = '';
+  for (let i = 0; i < totalCells; i++) {
+    const d = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + i);
+    const ds = toDateStr(d);
+    const dayEvs = (byDate[ds] || []).slice().sort((a, b) => {
+      const at = a.allDay ? '' : (a.startTime || '');
+      const bt = b.allDay ? '' : (b.startTime || '');
+      return at < bt ? -1 : at > bt ? 1 : 0;
+    });
+    const cls = ['cal-cell'];
+    if (d.getMonth() !== m) cls.push('dim');
+    if (ds === todayStr) cls.push('today');
+    if (ds === selectedDate) cls.push('selected');
+    const hasDeadline = dayEvs.some(isDeadline);
+    html += '<div class="' + cls.join(' ') + '" data-action="cal-day" data-date="' + ds + '">' +
+      '<span class="dnum">' + d.getDate() + '</span>' +
+      (dayEvs.length
+        ? '<span class="dots"><span class="dot' + (hasDeadline ? ' deadline' : '') + '"></span></span>' +
+          '<span class="ev-name">' + escapeHtml(displayTitle(dayEvs[0])) + '</span>'
+        : '<span class="dots"></span><span class="ev-name"></span>') +
+      '</div>';
+  }
+  $('calGrid').innerHTML = html;
+
+  $('dayTitle').textContent = dateLabel(selectedDate) + ' の予定';
+  const dayEvs = sortedEvents().filter((ev) => ev.date === selectedDate);
+  $('dayCards').innerHTML = dayEvs.map(cardHtml).join('');
+  $('dayEmpty').hidden = dayEvs.length > 0;
+}
+
+function updateCounts() {
+  const unreg = events.filter((e) => !e.registered).length;
+  const sel = events.filter((e) => !e.registered && e.selected).length;
+  $('counts').innerHTML = '未登録 <strong>' + unreg + '</strong>件 ／ 選択中 <strong>' + sel + '</strong>件';
+  const btn = $('exportBtn');
+  btn.textContent = '未登録の' + sel + '件をカレンダーへ';
+  btn.disabled = sel === 0;
+}
+
+function renderAll() {
+  renderList();
+  if (view === 'calendar') renderCalendar();
+  updateCounts();
+}
+
+/* ---------- view toggle ---------- */
+function setView(v) {
+  view = v === 'calendar' ? 'calendar' : 'list';
+  try { localStorage.setItem(LS_VIEW, view); } catch (e) { /* ignore */ }
+  $('viewListBtn').classList.toggle('active', view === 'list');
+  $('viewCalBtn').classList.toggle('active', view === 'calendar');
+  $('listView').hidden = view !== 'list';
+  $('calendarView').hidden = view !== 'calendar';
+  if (view === 'calendar') renderCalendar();
+  updateCounts();
+}
+$('viewListBtn').addEventListener('click', () => setView('list'));
+$('viewCalBtn').addEventListener('click', () => setView('calendar'));
+
+/* ---------- calendar navigation ---------- */
+$('calPrevBtn').addEventListener('click', () => {
+  calCursor = { y: calCursor.m === 0 ? calCursor.y - 1 : calCursor.y, m: calCursor.m === 0 ? 11 : calCursor.m - 1 };
+  renderCalendar();
+});
+$('calNextBtn').addEventListener('click', () => {
+  calCursor = { y: calCursor.m === 11 ? calCursor.y + 1 : calCursor.y, m: calCursor.m === 11 ? 0 : calCursor.m + 1 };
+  renderCalendar();
+});
+$('calTodayBtn').addEventListener('click', () => {
+  const d = new Date();
+  calCursor = { y: d.getFullYear(), m: d.getMonth() };
+  selectedDate = localToday();
+  renderCalendar();
+});
+$('addDayBtn').addEventListener('click', () => addEvent(selectedDate));
+
+/* ---------- editing / deleting (event delegation) ---------- */
+function markContentEdited(ev, cardEl) {
+  if (ev.registered) {
+    // Editing a registered event returns it to unregistered + selected.
+    ev.registered = false;
+    ev.selected = true;
+    if (cardEl) {
+      cardEl.classList.remove('is-registered');
+      const badge = cardEl.querySelector('.badge-registered');
+      if (badge) badge.remove();
+      const cb = cardEl.querySelector('[data-action="select"]');
+      if (cb) { cb.disabled = false; cb.checked = true; }
+    }
+  }
+}
+
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  const card = el.closest ? el.closest('[data-id]') : null;
+  if (!card) return;
+  const ev = findEvent(card.dataset.id);
+  if (!ev) return;
+  const field = el.dataset ? el.dataset.field : null;
+  if (!field) return;
+  if (field === 'title') {
+    ev.title = (el.dataset.deadline === '1' ? '**' : '') + el.value;
+  } else if (field === 'allDay') {
+    ev.allDay = el.checked;
+    const timesRow = card.querySelector('.times-row');
+    if (timesRow) timesRow.hidden = ev.allDay;
+  } else if (field === 'startTime' || field === 'endTime') {
+    ev[field] = el.value || null;
+  } else {
+    ev[field] = el.value;
+  }
+  markContentEdited(ev, card);
+  saveEvents();
+  updateCounts();
+});
+
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  const card = el.closest ? el.closest('[data-id]') : null;
+  if (!card) return;
+  const ev = findEvent(card.dataset.id);
+  if (!ev) return;
+  if (el.dataset && el.dataset.action === 'select') {
+    ev.selected = el.checked;
+    saveEvents();
+    updateCounts();
+  }
+  if (el.dataset && el.dataset.field === 'date') {
+    // An event may have moved to another day/month: refresh views.
+    renderAll();
+  }
+});
+
+document.addEventListener('click', (e) => {
+  const del = e.target.closest ? e.target.closest('[data-action="delete"]') : null;
+  if (del) {
+    const card = del.closest('[data-id]');
+    if (card) deleteEvent(card.dataset.id);
+    return;
+  }
+  const cell = e.target.closest ? e.target.closest('[data-action="cal-day"]') : null;
+  if (cell) {
+    selectedDate = cell.dataset.date;
+    const d = parseDateStr(selectedDate);
+    if (d) calCursor = { y: d.getFullYear(), m: d.getMonth() };
+    renderCalendar();
+  }
+});
+
+function deleteEvent(id) {
+  const idx = events.findIndex((e) => e.id === id);
+  if (idx < 0) return;
+  undoSlot = { event: events[idx], index: idx };
+  events.splice(idx, 1);
+  saveEvents();
+  renderAll();
+  const sb = $('undoSnackbar');
+  sb.hidden = false;
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => { sb.hidden = true; undoSlot = null; }, 6000);
+}
+$('undoBtn').addEventListener('click', () => {
+  if (!undoSlot) return;
+  const at = Math.min(undoSlot.index, events.length);
+  events.splice(at, 0, undoSlot.event);
+  undoSlot = null;
+  $('undoSnackbar').hidden = true;
+  saveEvents();
+  renderAll();
+  showToast('元に戻しました');
+});
+
+/* ---------- add / select-unregistered / clear ---------- */
+function addEvent(dateStr) {
+  const ev = {
+    id: uid(), title: '', date: dateStr || localToday(),
+    startTime: null, endTime: null, allDay: true,
+    location: '', memo: '', selected: true, registered: false,
+  };
+  events.push(ev);
+  saveEvents();
+  if (view === 'calendar') {
+    selectedDate = ev.date;
+    const d = parseDateStr(ev.date);
+    if (d) calCursor = { y: d.getFullYear(), m: d.getMonth() };
+  }
+  renderAll();
+  const card = document.querySelector('[data-id="' + ev.id + '"] input[data-field="title"]');
+  if (card) { card.focus(); card.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  return ev;
+}
+$('addEventBtn').addEventListener('click', () => addEvent(view === 'calendar' ? selectedDate : localToday()));
+$('selectUnregBtn').addEventListener('click', () => {
+  events.forEach((e) => { e.selected = !e.registered; });
+  saveEvents();
+  renderAll();
+});
+$('clearAllBtn').addEventListener('click', () => {
+  if (events.length === 0) return;
+  if (!confirm('すべての予定を削除しますか？（登録済みの予定も含みます）')) return;
+  events = [];
+  saveEvents();
+  renderAll();
+  showToast('すべての予定を削除しました');
+});
+
+/* ---------- data backup (export / import) ---------- */
+function backupFileName() {
+  const d = new Date();
+  return 'yotei-scan-backup-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '.json';
+}
+function isValidBackup(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (!Array.isArray(data.events)) return false;
+  return data.events.every((e) =>
+    e && typeof e === 'object' &&
+    typeof e.title === 'string' &&
+    typeof e.date === 'string' && parseDateStr(e.date) !== null);
+}
+$('exportDataBtn').addEventListener('click', () => {
+  let draft = '';
+  try { draft = localStorage.getItem(LS_DRAFT) || ''; } catch (e) { /* ignore */ }
+  if (!draft) draft = textInput.value || '';
+  const backup = {
+    app: 'yotei-scan',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    events: events,
+  };
+  if (draft) backup.draft = draft;
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = backupFileName();
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  showToast('バックアップを書き出しました');
+});
+
+const importFileInput = $('importFileInput');
+$('importDataBtn').addEventListener('click', () => importFileInput.click());
+importFileInput.addEventListener('change', () => {
+  const f = importFileInput.files && importFileInput.files[0];
+  importFileInput.value = ''; // allow re-picking the same file
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    let data = null;
+    try { data = JSON.parse(String(reader.result || '')); } catch (e) { data = null; }
+    if (!isValidBackup(data)) {
+      showToast('読み込めませんでした：バックアップファイルの形式が違います');
+      return;
+    }
+    if (!confirm('読み込むと今のリストは置き換わります。よろしいですか？')) return;
+    try { localStorage.setItem(LS_EVENTS, JSON.stringify(data.events)); } catch (e) { /* ignore */ }
+    if (typeof data.draft === 'string') {
+      textInput.value = data.draft;
+      saveDraft();
+      updateClearTextBtn();
+    }
+    undoSlot = null;
+    $('undoSnackbar').hidden = true;
+    loadEvents(); // normalizes fields; registered events load unselected
+    renderAll();
+    showToast(data.events.length + '件の予定を読み込みました');
+  };
+  reader.onerror = () => showToast('ファイルを読み取れませんでした');
+  reader.readAsText(f);
+});
+
+/* ---------- .ics export ---------- */
+function icsEscape(s) {
+  return String(s == null ? '' : s)
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r?\n/g, '\\n');
+}
+function dtStampUtc() {
+  return new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+function basicDate(dateStr) { return dateStr.replace(/-/g, ''); }
+function basicTime(timeStr) { return timeStr.replace(':', '') + '00'; }
+function endDateTime(ev) {
+  // Returns {date, time} for the end; defaults to start + 1 hour.
+  if (ev.endTime) return { date: ev.date, time: ev.endTime };
+  const d = parseDateStr(ev.date);
+  const parts = (ev.startTime || '00:00').split(':');
+  d.setHours(Number(parts[0]), Number(parts[1]), 0, 0);
+  d.setMinutes(d.getMinutes() + 60);
+  return { date: toDateStr(d), time: pad2(d.getHours()) + ':' + pad2(d.getMinutes()) };
+}
+function buildIcs(list) {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//yotei-scan//standalone 1.0//JA',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+  ];
+  list.forEach((ev) => {
+    lines.push('BEGIN:VEVENT');
+    lines.push('UID:' + ev.id + '@yotei-scan');
+    lines.push('DTSTAMP:' + dtStampUtc());
+    if (ev.allDay || !ev.startTime) {
+      lines.push('DTSTART;VALUE=DATE:' + basicDate(ev.date));
+      lines.push('DTEND;VALUE=DATE:' + basicDate(addDaysStr(ev.date, 1)));
+    } else {
+      const end = endDateTime(ev);
+      lines.push('DTSTART:' + basicDate(ev.date) + 'T' + basicTime(ev.startTime));
+      lines.push('DTEND:' + basicDate(end.date) + 'T' + basicTime(end.time));
+    }
+    lines.push('SUMMARY:' + icsEscape(displayTitle(ev) || '予定'));
+    if (ev.location && ev.location.trim()) {
+      lines.push('LOCATION:' + icsEscape(ev.location.trim()));
+    }
+    if (ev.memo && ev.memo.trim()) {
+      lines.push('DESCRIPTION:' + icsEscape(ev.memo.trim()));
+    }
+    lines.push('BEGIN:VALARM');
+    lines.push('ACTION:DISPLAY');
+    lines.push('DESCRIPTION:' + icsEscape(displayTitle(ev) || '予定'));
+    const kind = reminderKind(ev);
+    if (kind === 'allday') {
+      lines.push('TRIGGER;VALUE=DATE-TIME:' + basicDate(addDaysStr(ev.date, -1)) + 'T090000');
+    } else if (kind === 'place') {
+      lines.push('TRIGGER:-PT1H');
+    } else {
+      lines.push('TRIGGER:-PT15M');
+    }
+    lines.push('END:VALARM');
+    lines.push('END:VEVENT');
+  });
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n') + '\r\n';
+}
+
+/* ---------- confirmation modal & export ---------- */
+function openModal() {
+  const targets = events.filter((e) => !e.registered && e.selected);
+  if (targets.length === 0) return;
+  exportIds = targets.map((e) => e.id);
+  $('modalList').innerHTML = targets.map((ev) =>
+    '<div class="modal-item">' +
+      '<div class="mi-title">' + escapeHtml(displayTitle(ev) || '（タイトルなし）') +
+        '<span class="reminder-chip">' + escapeHtml(reminderLabel(ev)) + '</span></div>' +
+      '<div class="mi-meta">' + escapeHtml(dateLabel(ev.date)) + ' ' + escapeHtml(timeLabel(ev)) +
+        (ev.location ? ' ／ ' + escapeHtml(ev.location) : '') + '</div>' +
+    '</div>').join('');
+  $('modalOverlay').hidden = false;
+}
+function closeModal() {
+  $('modalOverlay').hidden = true;
+  exportIds = [];
+}
+$('exportBtn').addEventListener('click', openModal);
+$('modalCancelBtn').addEventListener('click', closeModal);
+$('modalOverlay').addEventListener('click', (e) => {
+  if (e.target === $('modalOverlay')) closeModal();
+});
+
+let exporting = false;
+$('modalConfirmBtn').addEventListener('click', async () => {
+  if (exporting) return;
+  const targets = events.filter((e) => exportIds.indexOf(e.id) >= 0);
+  if (targets.length === 0) { closeModal(); return; }
+  exporting = true;
+  const confirmBtn = $('modalConfirmBtn');
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = '準備中…';
+  try {
+    const ics = buildIcs(targets);
+    const file = new File([ics], 'yotei-scan.ics', { type: 'text/calendar' });
+    let shared = false;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: '予定スキャン' });
+        shared = true;
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          // User cancelled the share sheet: do NOT mark as registered.
+          closeModal();
+          showToast('共有をキャンセルしました');
+          return;
+        }
+        // Other share errors fall through to the download fallback.
+      }
+    }
+    if (!shared) {
+      const blob = new Blob([ics], { type: 'text/calendar' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'yotei-scan.ics';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+    targets.forEach((ev) => { ev.registered = true; ev.selected = false; });
+    saveEvents();
+    closeModal();
+    renderAll();
+    showToast(shared
+      ? '共有しました。予定を「登録済み」にしました'
+      : 'ファイルを保存しました。予定を「登録済み」にしました');
+  } finally {
+    exporting = false;
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = '確認して登録する';
+  }
+});
+
+/* ---------- init ---------- */
+function init() {
+  loadEvents();
+  const draft = (() => { try { return localStorage.getItem(LS_DRAFT) || ''; } catch (e) { return ''; } })();
+  if (draft) textInput.value = draft;
+  updateClearTextBtn();
+
+  document.querySelectorAll('.launch-url').forEach((el) => {
+    el.textContent = location.origin + location.pathname + '?mode=' + el.dataset.mode;
+  });
+
+  let savedView = 'list';
+  try { savedView = localStorage.getItem(LS_VIEW) || 'list'; } catch (e) { /* ignore */ }
+  renderAll();
+  setView(savedView);
+
+  const params = new URLSearchParams(location.search);
+  const mode = params.get('mode');
+  if (mode === 'image') {
+    setTimeout(() => fileInput.click(), 350);
+  } else if (mode === 'clipboard') {
+    (async () => {
+      try {
+        const t = await navigator.clipboard.readText();
+        if (t && t.trim()) {
+          textInput.value = t;
+          saveDraft();
+          updateClearTextBtn();
+          doExtract();
+        } else {
+          setExtractMsg('クリップボードに文章がありませんでした。', 'error');
+        }
+      } catch (e) {
+        setExtractMsg('クリップボードを読み取れませんでした。文章を貼り付けてください。', 'error');
+      }
+    })();
+  }
+}
+init();
+</script>
+</body>
+</html>
