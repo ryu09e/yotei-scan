@@ -137,6 +137,18 @@
   }
   #daySection h3{font-size:15px; margin:14px 0 8px;}
 
+  .week-day{padding:10px 0 4px; border-top:1px solid var(--border);}
+  .week-day:first-child{border-top:none; padding-top:2px;}
+  .week-day-head{display:flex; align-items:center; gap:8px; margin-bottom:8px;}
+  .week-day-label{font-weight:700; font-size:15px;}
+  .week-day-label.sun{color:var(--danger);} .week-day-label.sat{color:var(--accent);}
+  .week-today-badge{
+    background:var(--accent); color:#fff; font-size:11px; font-weight:700;
+    border-radius:999px; padding:2px 8px;
+  }
+  .week-day-head .spacer{flex:1;}
+  .week-empty{color:var(--muted); font-size:13px; margin:0 0 8px;}
+
   details.help{background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px; margin-bottom:12px;}
   details.help summary{font-weight:700; min-height:44px; display:flex; align-items:center; cursor:pointer;}
   details.help h4{margin:14px 0 6px; font-size:15px;}
@@ -226,12 +238,25 @@
 
   <div class="view-toggle" role="tablist">
     <button type="button" id="viewListBtn" class="active">リスト</button>
+    <button type="button" id="viewWeekBtn">週</button>
     <button type="button" id="viewCalBtn">カレンダー</button>
   </div>
 
   <section id="listView">
     <div id="listCards"></div>
     <p class="empty" id="listEmpty">まだ予定がありません。上の「読み取る」から追加してください。</p>
+  </section>
+
+  <section id="weekView" hidden>
+    <div class="panel">
+      <div class="cal-head">
+        <button type="button" id="weekPrevBtn" aria-label="前の週">‹</button>
+        <span class="cal-title" id="weekTitle"></span>
+        <button type="button" id="weekTodayBtn" class="btn-small">今週</button>
+        <button type="button" id="weekNextBtn" aria-label="次の週">›</button>
+      </div>
+      <div id="weekDays"></div>
+    </div>
   </section>
 
   <section id="calendarView" hidden>
@@ -401,6 +426,13 @@ let view = 'list';
 let pendingImage = null; // {base64, mime, name, dataUrl}
 let calCursor = (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })();
 let selectedDate = localToday();
+function sundayOfStr(dateStr) {
+  const d = parseDateStr(dateStr);
+  if (!d) return dateStr;
+  d.setDate(d.getDate() - d.getDay());
+  return toDateStr(d);
+}
+let weekStart = sundayOfStr(localToday());
 let undoSlot = null; // {event, index}
 let undoTimer = null;
 let exportIds = [];
@@ -667,6 +699,36 @@ function renderCalendar() {
   $('dayEmpty').hidden = dayEvs.length > 0;
 }
 
+function renderWeek() {
+  const start = parseDateStr(weekStart);
+  const endStr = addDaysStr(weekStart, 6);
+  const end = parseDateStr(endStr);
+  if (start && end) {
+    $('weekTitle').textContent =
+      start.getFullYear() + '年 ' + (start.getMonth() + 1) + '/' + start.getDate() +
+      ' 〜 ' + (end.getMonth() + 1) + '/' + end.getDate();
+  }
+  const todayStr = localToday();
+  const sorted = sortedEvents();
+  let html = '';
+  for (let i = 0; i < 7; i++) {
+    const ds = addDaysStr(weekStart, i);
+    const d = parseDateStr(ds);
+    const dayEvs = sorted.filter((ev) => ev.date === ds);
+    const labelCls = 'week-day-label' + (d && d.getDay() === 0 ? ' sun' : d && d.getDay() === 6 ? ' sat' : '');
+    html += '<div class="week-day">' +
+      '<div class="week-day-head">' +
+        '<span class="' + labelCls + '">' + dateLabel(ds) + '</span>' +
+        (ds === todayStr ? '<span class="week-today-badge">今日</span>' : '') +
+        '<span class="spacer"></span>' +
+        '<button type="button" class="btn-small" data-action="week-add" data-date="' + ds + '">＋ 追加</button>' +
+      '</div>' +
+      (dayEvs.length ? dayEvs.map(cardHtml).join('') : '<p class="week-empty">予定なし</p>') +
+    '</div>';
+  }
+  $('weekDays').innerHTML = html;
+}
+
 function updateCounts() {
   const unreg = events.filter((e) => !e.registered).length;
   const sel = events.filter((e) => !e.registered && e.selected).length;
@@ -679,21 +741,26 @@ function updateCounts() {
 function renderAll() {
   renderList();
   if (view === 'calendar') renderCalendar();
+  if (view === 'week') renderWeek();
   updateCounts();
 }
 
 /* ---------- view toggle ---------- */
 function setView(v) {
-  view = v === 'calendar' ? 'calendar' : 'list';
+  view = v === 'calendar' ? 'calendar' : v === 'week' ? 'week' : 'list';
   try { localStorage.setItem(LS_VIEW, view); } catch (e) { /* ignore */ }
   $('viewListBtn').classList.toggle('active', view === 'list');
+  $('viewWeekBtn').classList.toggle('active', view === 'week');
   $('viewCalBtn').classList.toggle('active', view === 'calendar');
   $('listView').hidden = view !== 'list';
+  $('weekView').hidden = view !== 'week';
   $('calendarView').hidden = view !== 'calendar';
   if (view === 'calendar') renderCalendar();
+  if (view === 'week') renderWeek();
   updateCounts();
 }
 $('viewListBtn').addEventListener('click', () => setView('list'));
+$('viewWeekBtn').addEventListener('click', () => setView('week'));
 $('viewCalBtn').addEventListener('click', () => setView('calendar'));
 
 /* ---------- calendar navigation ---------- */
@@ -712,6 +779,11 @@ $('calTodayBtn').addEventListener('click', () => {
   renderCalendar();
 });
 $('addDayBtn').addEventListener('click', () => addEvent(selectedDate));
+
+/* ---------- week navigation ---------- */
+$('weekPrevBtn').addEventListener('click', () => { weekStart = addDaysStr(weekStart, -7); renderWeek(); });
+$('weekNextBtn').addEventListener('click', () => { weekStart = addDaysStr(weekStart, 7); renderWeek(); });
+$('weekTodayBtn').addEventListener('click', () => { weekStart = sundayOfStr(localToday()); renderWeek(); });
 
 /* ---------- editing / deleting (event delegation) ---------- */
 function markContentEdited(ev, cardEl) {
@@ -783,6 +855,11 @@ document.addEventListener('click', (e) => {
     const d = parseDateStr(selectedDate);
     if (d) calCursor = { y: d.getFullYear(), m: d.getMonth() };
     renderCalendar();
+    return;
+  }
+  const wadd = e.target.closest ? e.target.closest('[data-action="week-add"]') : null;
+  if (wadd) {
+    addEvent(wadd.dataset.date);
   }
 });
 
@@ -822,6 +899,9 @@ function addEvent(dateStr) {
     selectedDate = ev.date;
     const d = parseDateStr(ev.date);
     if (d) calCursor = { y: d.getFullYear(), m: d.getMonth() };
+  }
+  if (view === 'week') {
+    weekStart = sundayOfStr(ev.date);
   }
   renderAll();
   const card = document.querySelector('[data-id="' + ev.id + '"] input[data-field="title"]');
