@@ -96,34 +96,48 @@ async function callGemini(apiKey, { text, imageBase64, imageMime, today }) {
     },
   };
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 55 * 1000);
-  let resp;
-  try {
-    resp = await fetch(GEMINI_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-  } catch (e) {
-    if (e && e.name === 'AbortError') {
+  // Retry on temporary overload (HTTP 503 / 429): these spikes usually
+  // clear within seconds, so a few attempts with backoff smooth them out.
+  const MAX_ATTEMPTS = 3;
+  let resp = null;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15 * 1000);
+    try {
+      resp = await fetch(GEMINI_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } catch (e) {
+      if (e && e.name === 'AbortError') {
+        const err = new Error(
+          'AIの応答がタイムアウトしました。時間をおいて再度お試しください。'
+        );
+        err.status = 504;
+        throw err;
+      }
       const err = new Error(
-        'AIの応答がタイムアウトしました。時間をおいて再度お試しください。'
+        'AIサービスに接続できませんでした。ネットワークを確認して再度お試しください。'
       );
-      err.status = 504;
+      err.status = 502;
       throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    const err = new Error(
-      'AIサービスに接続できませんでした。ネットワークを確認して再度お試しください。'
-    );
-    err.status = 502;
-    throw err;
-  } finally {
-    clearTimeout(timer);
+    if (
+      resp &&
+      (resp.status === 503 || resp.status === 429) &&
+      attempt < MAX_ATTEMPTS
+    ) {
+      await new Promise((r) => setTimeout(r, attempt === 1 ? 3000 : 8000));
+      continue;
+    }
+    break;
   }
 
   const data = await resp.json().catch(() => null);
