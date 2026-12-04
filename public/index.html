@@ -112,13 +112,14 @@
   .cal-head{display:flex; align-items:center; gap:8px; margin-bottom:8px;}
   .cal-head .cal-title{flex:1; text-align:center; font-weight:700; font-size:17px;}
   .cal-head button{min-width:52px;}
-  .cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:2px;}
+  .cal-grid{display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px;}
   .cal-dow{text-align:center; font-size:12px; color:var(--muted); padding:4px 0;}
   .cal-dow.sun{color:var(--danger);} .cal-dow.sat{color:var(--accent);}
   .cal-cell{
     min-height:56px; border:1px solid transparent; border-radius:10px;
     padding:3px 2px; text-align:center; cursor:pointer; background:transparent;
     display:flex; flex-direction:column; align-items:center; gap:1px;
+    min-width:0; overflow:hidden;
   }
   .cal-cell .dnum{font-size:14px; line-height:1.2;}
   .cal-cell.dim{color:#b6bdc7;}
@@ -131,7 +132,7 @@
   .cal-cell .dot{width:7px; height:7px; border-radius:999px; background:var(--accent);}
   .cal-cell .dot.deadline{background:var(--danger);}
   .cal-cell .ev-name{
-    font-size:9px; color:var(--muted); max-width:100%;
+    font-size:9px; color:var(--muted); max-width:100%; width:100%; text-align:center;
     overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.2;
   }
   #daySection h3{font-size:15px; margin:14px 0 8px;}
